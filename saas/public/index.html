@@ -1,1 +1,58 @@
-<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FitFlow | Espaço do treinador</title><link rel="stylesheet" href="/style.css"></head><body><header><strong>FIT<span>FLOW</span></strong><small>Homologação · dados fictícios</small><button id="logout">Sair</button></header><main><section class="head"><div><h1>Seu espaço de treinamento</h1><p id="identity">Verificando acesso...</p></div><select id="workspace" aria-label="Consultoria"></select></section><p id="message" role="status"></p><section class="card" id="create"><h2>Nova consultoria</h2><form id="workspaceForm"><label>Nome da marca<input name="name" required minlength="2" maxlength="80" placeholder="Nome da consultoria"></label><label>Cor principal<input name="brand_color" type="color" value="#f97316"></label><button>Criar espaço</button></form></section><div id="panel" hidden><div class="metrics"><section class="card"><small>Alunos cadastrados</small><h2 id="studentsCount">0</h2></section><section class="card"><small>Ciclos registrados</small><h2 id="cyclesCount">0</h2></section><section class="card"><small>Acompanhamentos previstos</small><h2 id="jobsCount">0</h2></section></div><section class="card"><h2>Alunos</h2><form id="studentForm"><label>Nome<input name="name" required minlength="2" maxlength="100"></label><label>E-mail<input type="email" name="email"></label><label>WhatsApp<input name="whatsapp" pattern="[0-9]{10,15}" placeholder="DDI + DDD + número"></label><button>Cadastrar aluno</button></form><ul id="students"></ul></section><section class="card"><h2>Confirmar entrega do treino</h2><form id="cycleForm"><label>Aluno<select name="student_id" required id="cycleStudent"></select></label><label>Data de entrega<input type="date" name="delivered_on" required></label><button>Gerar ciclo</button></form></section><section class="card"><h2>Fila de acompanhamento</h2><p>Somente rascunhos. Nenhuma mensagem real é enviada.</p><ul id="jobs"></ul></section></div></main><script type="module" src="/app.mjs"></script></body></html>
+<!doctype html>
+<html lang="pt-BR">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#080b13"><title>Base Flow | Gestão para treinadores</title><link rel="stylesheet" href="/style.css"></head>
+<body>
+<div class="shell">
+  <header class="mobile-header"><button class="icon-button" id="menuToggle" aria-label="Abrir menu" aria-controls="sidebar" aria-expanded="false"><span class="hamburger" aria-hidden="true"></span></button><a class="brand compact" href="#overview">BASE<span>FLOW</span></a><span class="mobile-space" id="mobileSpace"></span></header>
+  <button id="scrim" class="scrim" hidden aria-label="Fechar menu"></button>
+  <aside class="sidebar" id="sidebar" aria-label="Navegação principal">
+    <a class="brand" href="#overview" aria-label="Base Flow — visão geral">BAS<span class="brand-e" aria-hidden="true"><i></i><i></i><i></i></span><span class="brand-flow">FLOW</span></a>
+    <div class="workspace-block"><label for="workspace">Consultoria</label><select id="workspace" aria-label="Selecionar consultoria" disabled><option>Carregando...</option></select></div>
+    <nav aria-label="Menu">
+      <a href="#overview" data-page="overview" aria-current="page"><span class="nav-icon" data-icon="dashboard"></span>Visão geral</a>
+      <button class="nav-group" id="managementToggle" aria-expanded="false" aria-controls="managementLinks"><span class="nav-icon" data-icon="people"></span>Relacionamento<span class="chevron" aria-hidden="true"></span></button>
+      <div class="nav-collapse" id="managementLinks" inert><div><a href="#students" data-page="students">Alunos</a><a href="#cycles" data-page="cycles">Entrega de treinos</a><a href="#followups" data-page="followups">Acompanhamentos</a></div></div>
+      <a href="#settings" data-page="settings"><span class="nav-icon" data-icon="settings"></span>Consultorias</a>
+    </nav>
+    <div class="account"><div class="avatar" id="avatar" aria-hidden="true">BF</div><div class="account-info"><strong id="identity">Verificando acesso...</strong><small id="roleLabel">Homologação</small></div><button id="logout" class="icon-button" aria-label="Sair"><span data-icon="logout"></span></button></div>
+  </aside>
+  <main id="main">
+    <div class="topbar"><span id="breadcrumb">Base Flow / Visão geral</span><span class="environment"><i></i>Homologação</span></div>
+    <div class="content">
+      <div class="page-title"><div><h1 id="pageTitle">Visão geral</h1><p id="subtitle">Acompanhe sua consultoria</p></div><a class="button primary" id="quickAction" href="#students" hidden><span aria-hidden="true">+</span> Novo aluno</a></div>
+      <p id="message" class="message" role="status" hidden></p>
+      <div id="loading" class="card loading" role="status"><span class="spinner" aria-hidden="true"></span> Carregando sua consultoria...</div>
+      <section class="card" id="empty" hidden><h2>Crie sua consultoria</h2><p>Configure seu espaço para começar o acompanhamento dos alunos.</p><a class="button primary" href="#settings">Criar consultoria</a></section>
+      <div id="panel" hidden>
+        <section class="view" data-view="overview" id="overview">
+          <div class="metrics">
+            <article class="card metric"><span><span class="metric-icon" data-icon="people"></span>Alunos cadastrados</span><strong id="studentsCount">0</strong><small>Registros carregados</small></article>
+            <article class="card metric"><span><span class="metric-icon" data-icon="calendar"></span>Ciclos registrados</span><strong id="cyclesCount">0</strong><small>Entregas de treino</small></article>
+            <article class="card metric"><span><span class="metric-icon" data-icon="clock"></span>Acompanhamentos previstos</span><strong id="jobsCount">0</strong><small>Fila de acompanhamento</small></article>
+          </div>
+          <div class="dashboard-grid">
+            <section class="card"><div class="card-head"><h2>Próximos acompanhamentos</h2><a href="#followups">Ver todos</a></div><ul id="overviewJobs" class="record-list"></ul></section>
+            <section class="card"><div class="card-head"><h2>Últimos alunos</h2><a href="#students">Ver alunos</a></div><ul id="overviewStudents" class="record-list"></ul></section>
+          </div>
+          <section class="card"><div class="card-head"><h2>Ciclo de acompanhamento</h2><span class="tag">30 dias</span></div><div class="milestones"><div><i></i><strong>D7</strong><small>Primeiro contato</small></div><div><i></i><strong>D15</strong><small>Segundo contato</small></div><div><i></i><strong>D21</strong><small>Terceiro contato</small></div><div><i></i><strong>D30</strong><small>Feedback mensal</small></div></div></section>
+        </section>
+        <section class="view" data-view="students" id="studentsView" hidden>
+          <section class="card"><h2>Cadastrar aluno</h2><form id="studentForm"><label>Nome<input name="name" required minlength="2" maxlength="100" autocomplete="name"></label><label>E-mail<input type="email" name="email" autocomplete="email"></label><label>WhatsApp<input name="whatsapp" pattern="[0-9]{10,15}" placeholder="DDI + DDD + número" inputmode="tel"></label><button class="primary">Cadastrar aluno</button></form></section>
+          <section class="card"><div class="card-head"><h2>Alunos</h2><label class="search"><span class="sr-only">Buscar aluno</span><input id="studentSearch" type="search" placeholder="Buscar aluno"></label></div><div class="table-wrap"><table><thead><tr><th>Nome</th><th>E-mail</th><th>WhatsApp</th><th>Status</th></tr></thead><tbody id="students"></tbody></table></div></section>
+        </section>
+        <section class="view" data-view="cycles" id="cyclesView" hidden>
+          <section class="card"><h2>Confirmar entrega do treino</h2><form id="cycleForm"><label>Aluno<select name="student_id" required id="cycleStudent"></select></label><label>Data de entrega<input type="date" name="delivered_on" required></label><button class="primary">Gerar ciclo</button></form></section>
+          <section class="card"><h2>Entregas registradas</h2><div class="table-wrap"><table><thead><tr><th>Aluno</th><th>Data de entrega</th></tr></thead><tbody id="cycles"></tbody></table></div></section>
+        </section>
+        <section class="view" data-view="followups" id="followupsView" hidden>
+          <section class="card"><div class="card-head"><h2>Fila de acompanhamento</h2><span class="tag">Somente rascunhos</span></div><p>Nenhuma mensagem real é enviada nesta homologação.</p><div class="table-wrap"><table><thead><tr><th>Aluno</th><th>Etapa</th><th>Data prevista</th><th>Status</th></tr></thead><tbody id="jobs"></tbody></table></div></section>
+        </section>
+      </div>
+      <section class="view" data-view="settings" id="settingsView" hidden>
+        <section class="card"><h2>Nova consultoria</h2><form id="workspaceForm"><label>Nome da marca<input name="name" required minlength="2" maxlength="80" placeholder="Nome da consultoria"></label><label class="color-field">Cor principal<input name="brand_color" type="color" value="#315cff"></label><button class="primary">Criar espaço</button></form></section>
+      </section>
+    </div>
+  </main>
+</div>
+<script type="module" src="/app.mjs"></script></body>
+</html>

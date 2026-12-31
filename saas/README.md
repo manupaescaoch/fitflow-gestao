@@ -1,4 +1,4 @@
-# FitFlow SaaS | HML V0.1
+# Base Flow | HML V0.2
 
 Candidato isolado na branch `fitflow-saas`. A aplicação legada da consultoria permanece intacta; não usar o `wrangler.jsonc` da raiz ou o banco da consultoria para esta homologação.
 
@@ -6,10 +6,10 @@ Candidato isolado na branch `fitflow-saas`. A aplicação legada da consultoria 
 
 Cloudflare Workers + D1 (SQLite), estáticos locais, Cloudflare Access para o piloto privado. **Não usa Supabase, Lovable, Apps Script, Telegram ou API paga nesta fase.** D1 compartilhado, isolamento lógico por `tenant_id`: todas as leituras restritas ao espaço validado pela identidade assinada; escrituras verificam autorização na própria instrução SQL. Acesso D1 exclusivamente pelo Worker; não exponha a chave/credencial da conta a clientes. FKs compostas evitam ciclo apontando para aluno de outra consultoria. Sem acesso global/superadmin no MVP. Membros adicionais podem ler/operar conforme papel, mas convites ainda não implementados. Novo espaço criado pelo próprio usuário admitido; perfil pertence ao subject autenticado.
 
-## HML na Cloudflare (somente conta e cotas gratuitas confirmadas)
+## HML na Cloudflare (somente sem custo adicional confirmado)
 
-1. Confirmar capacidade Free de Workers/D1 e Zero Trust Access. Nunca habilitar plano pago, faturamento ou domínio novo. Não conectar a infraestrutura EVO.
-2. Criar D1 **fitflow-saas-hml** em conta escolhida e registrar o ID. Não reutilizar qualquer DB existente.
+1. Confirmar capacidade incluída na assinatura existente de Workers/D1 e Zero Trust Access. Não contratar plano pago adicional. As cotas são compartilhadas; estabelecer controle de consumo antes da liberação. Não conectar a infraestrutura EVO.
+2. D1 **fitflow-saas-hml** dedicado já criado e esquema inicial conferido no painel. Identificadores reais ficam fora deste repositório público. Não reutilizar qualquer DB existente.
 3. Copiar `wrangler.example.jsonc` para configuração local de deploy `wrangler.jsonc` (não enviar configuração real ao repositório público). Inserir ID D1 e issuer/AUD de uma aplicação Access dedicada, com política permitindo somente os e-mails autorizados para o piloto. Configurar a variável segura `HML_ALLOWED_EMAILS` com lista separada por vírgula. Não publicar e-mails no GitHub.
 4. Usar acesso por e-mail/identidade verificada via Access. Configurar hostname HML **existente e autorizado** protegido antes de expor o Worker; URLs workers.dev e preview desativadas por padrão. Não alterar domínio/rotas da consultoria atual.
 5. Com Wrangler autorizado na conta correta, aplicar a migration D1 somente no banco novo. Primeiro testes locais e depois validação remote, sem dados pessoais reais. Executar deploy só com Access configurado.
@@ -28,3 +28,7 @@ Node.js 24: `node --test test/isolation.test.mjs`. Os testes usam SQLite em mem�
 - Cloudflare Access é a solução para piloto privado e possui limites gratuitos; substituir/expandir identidade para SaaS comercial depois de analisar escala e custos.
 - Configuração fail-closed: sem D1, AUD, issuer, allowlist ou com outbound ligado, nenhuma rota de dados funciona.
 - Não coletar dados reais ou sensíveis antes de validação de retenção, exclusão, backups, auditoria, limites, segurança e obrigações de privacidade.
+
+## Interface V0.2
+
+Base Flow usa marca própria e a linguagem visual autorizada dos produtos do proprietário: sidebar escura, superfície clara, azul #315CFF, cartões compactos, navegação agrupada e entradas de tela suaves (550 ms, deslocamento de 10 px), com movimento reduzido respeitado. O layout é independente da base legada. Nome interno da branch e banco D1 preservados para evitar duplicação de infraestrutura. Os totais do painel representam os registros retornados pela API de homologação (até 100 por tipo), não totais globais.
