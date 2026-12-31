@@ -1,4 +1,4 @@
-# Base Flow | HML V0.2
+# Base Flow | HML V0.3
 
 Candidato isolado na branch `fitflow-saas`. A aplicação legada da consultoria permanece intacta; não usar o `wrangler.jsonc` da raiz ou o banco da consultoria para esta homologação.
 
@@ -18,13 +18,13 @@ Cloudflare Workers + D1 (SQLite), estáticos locais, Cloudflare Access para o pi
 
 ## Testes reproduzíveis (sem infraestrutura externa)
 
-Node.js 24: `node --test test/isolation.test.mjs`. Os testes usam SQLite em memória e chaves RSA fictícias para validar fluxo funcional e isolamento do Worker; não equivalem a homologação real de D1, Access ou Cloudflare. `node --check worker.mjs` e `node --check public/app.mjs`.
+Node.js 24: `node --test test/*.test.mjs`. Os testes usam SQLite em memória e chaves RSA fictícias para validar fluxo funcional e isolamento do Worker; não equivalem a homologação real de D1, Access ou Cloudflare. `node --check worker.mjs` e `node --check public/app.mjs`.
 
 ## Escopo e pendências
 
 - Cadastro de espaços independentes e alunos; papéis owner/coach/viewer no backend.
 - Confirmação de entrega gera D7/15/21/30 em rascunho de forma atômica. Não há cron, envio real, nem baixa em produção.
-- Sem assinatura comercial, autoinscrição pública, convite de equipe, migração da consultoria atual, fotos, feedback real, anamnese, integração WhatsApp/Telegram, recuperação de conta própria, paginação completa ou financeiro. Implementar e testar antes da abertura comercial.
+- Sem assinatura comercial, autoinscrição pública, convite de equipe, migração da consultoria atual, fotos, feedback real, anamnese, integração WhatsApp/Telegram, recuperação de conta própria, paginação completa ou financeiro integrado. Implementar e testar antes da abertura comercial.
 - Cloudflare Access é a solução para piloto privado e possui limites gratuitos; substituir/expandir identidade para SaaS comercial depois de analisar escala e custos.
 - Configuração fail-closed: sem D1, AUD, issuer, allowlist ou com outbound ligado, nenhuma rota de dados funciona.
 - Não coletar dados reais ou sensíveis antes de validação de retenção, exclusão, backups, auditoria, limites, segurança e obrigações de privacidade.
@@ -32,3 +32,15 @@ Node.js 24: `node --test test/isolation.test.mjs`. Os testes usam SQLite em mem�
 ## Interface V0.2
 
 Base Flow usa marca própria e a linguagem visual autorizada dos produtos do proprietário: sidebar escura, superfície clara, azul #315CFF, cartões compactos, navegação agrupada e entradas de tela suaves (550 ms, deslocamento de 10 px), com movimento reduzido respeitado. O layout é independente da base legada. Nome interno da branch e banco D1 preservados para evitar duplicação de infraestrutura. Os totais do painel representam os registros retornados pela API de homologação (até 100 por tipo), não totais globais.
+
+## V0.3 — operação da consultoria
+
+Implementação original inspirada nas funcionalidades do JV TEAM, sem copiar dados ou credenciais. Aplicar `db/002_operations.sql` **após** `001_workspace.sql`, somente no D1 dedicado de HML. A segunda migration é aditiva; aplicar uma única vez, com evidência da versão. Não reaplicar a 001 a um banco já inicializado manualmente.
+
+- Perfil individual com edição de nome, e-mail e WhatsApp, contratos históricos, solicitações, entregas e acompanhamentos; sem dados de saúde.
+- Planos por consultoria: duração em dias corridos, valor inteiro em centavos; contrato guarda snapshot de valor/nome, vencimento inclusivo (início + duração - 1), renovação explícita a partir do dia seguinte ao fim anterior. Não emite cobranças nem contrato assinado.
+- Agenda por intervalo de até 93 dias, com no máximo 500 registros: entrega pendente, renovação na data D-7 e rascunhos de acompanhamento. O filtro inicial mostra os últimos 7 dias e próximos 30. Não é calendário Google.
+- Solicitação manual de treino (proxy da anamnese nesta versão): três dias úteis a partir do recebimento, pulando sábados, domingos e feriados cadastrados daquela consultoria. Alterar feriados depois não recalcula solicitações existentes.
+- Uma solicitação pendente por aluno; confirmação atômica gera ciclo D7/15/21/30 em rascunho. Mantida a entrega avulsa da versão anterior. Não há cron, WhatsApp, Telegram, Forms ou disparos.
+- Todas as consultas e gravações se restringem à consultoria autenticada. Visualizador é somente leitura. Limites atuais: 100 registros por listagem (sem paginação completa); agenda 500. O dashboard contabiliza somente registros carregados.
+- Testes locais utilizam SQLite em memória e identificadores fictícios. A migração real, deploy privado, testes de navegador e liberação de Gabriel são etapas separadas, ainda não concluídas.

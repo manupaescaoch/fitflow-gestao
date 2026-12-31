@@ -14,6 +14,7 @@ async function jwt(subject,email,extra={}){
 }
 const raw=new DatabaseSync(':memory:');
 raw.exec(readFileSync(new URL('../db/001_workspace.sql',import.meta.url),'utf8'));
+raw.exec(readFileSync(new URL('../db/002_operations.sql',import.meta.url),'utf8'));
 const DB={prepare(sql){return {bind(...args){const s=raw.prepare(sql);return {first:async()=>s.get(...args),all:async()=>({results:s.all(...args)}),run:async()=>({meta:{changes:s.run(...args).changes}})}}}}};
 const env={DB,FITFLOW_ENV:'hml',OUTBOUND_ENABLED:'false',ACCESS_ISSUER:issuer,ACCESS_AUD:aud,HML_ALLOWED_EMAILS:'a@example.test,b@example.test,v@example.test'};
 const a=await jwt('sub-a','a@example.test'),b=await jwt('sub-b','b@example.test'),v=await jwt('sub-v','v@example.test');
@@ -41,4 +42,48 @@ test('owners isolated, client tenant ignored, multi-tenant FK, atomic draft sche
  assert.equal((await call('workspaces/'+w1.id+'/students',v)).status,200);
  assert.equal((await call('workspaces/'+w1.id+'/students',v,{name:'Não pode'})).status,403);
  assert.equal((await call('workspaces/'+w1.id+'/jobs',a,{})).status,405);
+});
+
+
+test('V0.3: tenant-scoped profile, plan, contract, renewal, holidays and delivery workflow',async()=>{
+ const w1=await (await call('workspaces',a,{name:'Piloto V03 A'})).json(),w2=await (await call('workspaces',b,{name:'Piloto V03 B'})).json();
+ const p1='workspaces/'+w1.id+'/',p2='workspaces/'+w2.id+'/';
+ const st1=await (await call(p1+'students',a,{name:'Aluno fictício A'})).json(),st2=await (await call(p2+'students',b,{name:'Aluno fictício B'})).json();
+ const plan1=await (await call(p1+'plans',a,{name:'Mensal',duration_days:30,price_cents:15000})).json(),plan2=await (await call(p2+'plans',b,{name:'Mensal',duration_days:30,price_cents:25000})).json();
+ assert.ok(plan1.id&&plan2.id);
+ assert.equal((await call(p1+'plans',a,{name:'Inválido',duration_days:0,price_cents:5})).status,400);
+ assert.equal((await call(p1+'contracts',a,{student_id:st1.id,plan_id:plan2.id,starts_on:'2027-01-01'})).status,404);
+ assert.equal((await call(p1+'contracts',a,{student_id:st2.id,plan_id:plan1.id,starts_on:'2027-01-01'})).status,404);
+ const contract={student_id:st1.id,plan_id:plan1.id,starts_on:'2027-01-01'};
+ let r=await call(p1+'contracts',a,contract);assert.equal(r.status,201);const c1=await r.json();
+ assert.equal((await call(p1+'contracts',a,contract)).status,400);
+ const rows=await (await call(p1+'contracts',a)).json();assert.equal(rows[0].expires_on,'2027-01-30');assert.equal(rows[0].price_cents,15000);
+ assert.equal((await call(p1+'contract',a)).status,404);
+ assert.equal((await call(p1+'contracts',a,{...contract,previous_id:c1.id,starts_on:'2027-01-30'})).status,400);
+ r=await call(p1+'contracts',a,{...contract,previous_id:c1.id,starts_on:'2027-01-31'});assert.equal(r.status,201);
+ assert.equal((await call(p1+'contracts',a,{...contract,previous_id:c1.id,starts_on:'2027-03-02'})).status,400);
+ assert.equal((await (await call(p1+'contracts',a)).json()).find(x=>x.id===c1.id).status,'renewed');
+ assert.equal((await call(p1+'holidays',a,{day:'2027-01-01',name:'Feriado fictício'})).status,201);
+ assert.equal((await call(p1+'deliveries',a,{student_id:st2.id,received_on:'2026-12-30'})).status,404);
+ r=await call(p1+'deliveries',a,{student_id:st1.id,received_on:'2026-12-30'});assert.equal(r.status,201);const d=await r.json();assert.equal(d.due_on,'2027-01-05');
+ assert.equal((await call(p1+'deliveries',a,{student_id:st1.id,received_on:'2026-12-31'})).status,400);
+ const d2=await (await call(p2+'deliveries',b,{student_id:st2.id,received_on:'2026-12-30'})).json();assert.equal(d2.due_on,'2027-01-04');
+ const agenda=await (await call(p1+'agenda?from=2027-01-01&to=2027-03-01',a)).json();assert.ok(agenda.some(x=>x.kind==='Entrega'&&x.day==='2027-01-05'));assert.ok(agenda.some(x=>x.kind==='Renovação'&&x.day==='2027-02-22'));assert.ok(agenda.every(x=>x.student_id===st1.id));
+ assert.equal((await call(p1+'deliveries/'+d2.id,a,{delivered_on:'2027-01-05'})).status,404);
+ assert.equal((await call(p1+'deliveries/'+d.id,a,{delivered_on:'2026-12-29'})).status,404);
+ assert.equal((await call(p1+'deliveries/'+d.id,a,{delivered_on:'2027-01-05'})).status,200);
+ assert.equal((await call(p1+'deliveries/'+d.id,a,{delivered_on:'2027-01-05'})).status,404);
+ const prof=await (await call(p1+'profile/'+st1.id,a)).json();
+ assert.equal(prof.cycles.length,1);assert.deepEqual(prof.jobs.map(j=>[j.kind,j.due_on,j.status]),[['D7','2027-01-12','draft'],['D15','2027-01-20','draft'],['D21','2027-01-26','draft'],['D30','2027-02-04','draft']]);
+ assert.equal((await call(p1+'profile/'+st2.id,a)).status,404);
+ assert.equal((await call(p1+'students/'+st2.id,a,{name:'Não alterar'})).status,404);
+ assert.equal((await call(p1+'students/'+st1.id,a,{name:'Aluno atualizado'})).status,200);
+ assert.equal((await (await call(p1+'profile/'+st1.id,a)).json()).student.name,'Aluno atualizado');
+ raw.prepare('INSERT INTO ff_memberships VALUES(?,?,?)').run(w1.id,'sub-v','viewer');
+ assert.equal((await call(p1+'profile/'+st1.id,v)).status,200);
+ assert.equal((await call(p1+'plans',v,{name:'Não pode',duration_days:30,price_cents:100})).status,403);
+ assert.equal((await call(p1+'deliveries',v,{student_id:st1.id,received_on:'2027-01-05'})).status,403);
+ assert.equal((await call(p1+'students/'+st1.id,v,{name:'Não pode'})).status,403);
+ assert.deepEqual(await (await call(p2+'jobs',b)).json(),[]);
+ assert.equal((await call(p1+'agenda?from=2026-01-01&to=2027-03-01',a)).status,400);
 });
