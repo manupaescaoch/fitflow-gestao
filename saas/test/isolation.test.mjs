@@ -1,0 +1,44 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync} from 'node:fs';
+import {handle} from '../worker.mjs';
+const enc=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
+const issuer='https://pilot.cloudflareaccess.com',aud='a'.repeat(64);
+const {privateKey,publicKey}=await crypto.subtle.generateKey({name:'RSASSA-PKCS1-v1_5',modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},true,['sign','verify']);
+const jwk=await crypto.subtle.exportKey('jwk',publicKey);jwk.kid='test';
+const fetcher=async()=>Response.json({keys:[jwk]});
+async function jwt(subject,email,extra={}){
+ const now=Math.floor(Date.now()/1000),h=enc({alg:'RS256',kid:'test'}),p=enc({iss:issuer,aud:[aud],type:'app',sub:subject,email,exp:now+600,nbf:now-5,...extra});
+ const s=await crypto.subtle.sign('RSASSA-PKCS1-v1_5',privateKey,new TextEncoder().encode(h+'.'+p));return h+'.'+p+'.'+Buffer.from(s).toString('base64url');
+}
+const raw=new DatabaseSync(':memory:');
+raw.exec(readFileSync(new URL('../db/001_workspace.sql',import.meta.url),'utf8'));
+const DB={prepare(sql){return {bind(...args){const s=raw.prepare(sql);return {first:async()=>s.get(...args),all:async()=>({results:s.all(...args)}),run:async()=>({meta:{changes:s.run(...args).changes}})}}}}};
+const env={DB,FITFLOW_ENV:'hml',OUTBOUND_ENABLED:'false',ACCESS_ISSUER:issuer,ACCESS_AUD:aud,HML_ALLOWED_EMAILS:'a@example.test,b@example.test,v@example.test'};
+const a=await jwt('sub-a','a@example.test'),b=await jwt('sub-b','b@example.test'),v=await jwt('sub-v','v@example.test');
+const call=async(path,token,data,origin='https://fitflow.test',e=env)=>handle(new Request('https://fitflow.test/api/'+path,{method:data===undefined?'GET':'POST',headers:{...(token?{'cf-access-jwt-assertion':token}:{}),...(data===undefined?{}:{'content-type':'application/json',origin})},body:data===undefined?undefined:JSON.stringify(data)}),e,fetcher);
+test('HML closed absent config; outbound flag never enabled',async()=>{assert.equal((await call('workspaces',a,undefined,undefined,{...env,DB:null})).status,503);assert.equal((await call('workspaces',a,undefined,undefined,{...env,OUTBOUND_ENABLED:'true'})).status,503)});
+test('reject unauthenticated, wrong audience, forged signature, non-admitted identity',async()=>{assert.equal((await call('workspaces')).status,401);assert.equal((await call('workspaces',await jwt('sub-a','a@example.test',{aud:['bad']}))).status,401);assert.equal((await call('workspaces',a.slice(0,a.lastIndexOf('.')+1)+'AAAA')).status,401);assert.equal((await call('workspaces',await jwt('other','other@example.test'))).status,401)});
+test('reject cross-origin writes',async()=>assert.equal((await call('workspaces',a,{name:'Fake'},'https://evil.example')).status,403));
+test('owners isolated, client tenant ignored, multi-tenant FK, atomic draft schedule, viewer read-only',async()=>{
+ let r=await call('workspaces',a,{name:'Consultoria A',owner_subject:'sub-b'});assert.equal(r.status,201);const w1=await r.json();
+ r=await call('workspaces',b,{name:'Consultoria B'});assert.equal(r.status,201);const w2=await r.json();
+ assert.deepEqual((await (await call('workspaces',a)).json()).map(x=>x.id),[w1.id]);
+ assert.equal((await call('workspaces/'+w2.id+'/students',a)).status,404);
+ assert.equal((await call('workspaces/'+w2.id+'/students',a,{name:'Fictício'})).status,404);
+ const s1=await (await call('workspaces/'+w1.id+'/students',a,{name:'Aluno A',tenant_id:w2.id})).json();
+ const s2=await (await call('workspaces/'+w2.id+'/students',b,{name:'Aluno B'})).json();
+ assert.equal(raw.prepare('SELECT tenant_id FROM ff_students WHERE id=?').get(s1.id).tenant_id,w1.id);
+ assert.equal((await call('workspaces/'+w1.id+'/cycles',a,{student_id:s2.id,delivered_on:'2026-12-31'})).status,404);
+ assert.throws(()=>raw.prepare('INSERT INTO ff_cycles(id,tenant_id,student_id,delivered_on) VALUES(?,?,?,?)').run('bad',w1.id,s2.id,'2026-12-31'));
+ r=await call('workspaces/'+w1.id+'/cycles',a,{student_id:s1.id,delivered_on:'2026-12-31'});assert.equal(r.status,201);
+ assert.equal((await call('workspaces/'+w1.id+'/cycles',a,{student_id:s1.id,delivered_on:'2026-12-31'})).status,400);
+ const jobs=await (await call('workspaces/'+w1.id+'/jobs',a)).json();
+ assert.deepEqual(jobs.map(x=>[x.kind,x.due_on,x.status]),[['D7','2027-01-07','draft'],['D15','2027-01-15','draft'],['D21','2027-01-21','draft'],['D30','2027-01-30','draft']]);
+ assert.deepEqual(await (await call('workspaces/'+w2.id+'/jobs',b)).json(),[]);
+ raw.prepare('INSERT INTO ff_memberships VALUES(?,?,?)').run(w1.id,'sub-v','viewer');
+ assert.equal((await call('workspaces/'+w1.id+'/students',v)).status,200);
+ assert.equal((await call('workspaces/'+w1.id+'/students',v,{name:'Não pode'})).status,403);
+ assert.equal((await call('workspaces/'+w1.id+'/jobs',a,{})).status,405);
+});
